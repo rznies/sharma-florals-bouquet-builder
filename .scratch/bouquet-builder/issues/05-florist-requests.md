@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Cards show total, preview, grouped stem list, wrap, card, name, phone, and time.
-- [ ] Accept changes the button to `Accepted` with a check.
-- [ ] Decline returns stock and changes the button to `Declined`.
-- [ ] Final cards cannot change again.
-- [ ] The list polls for new requests.
+- [x] Cards show total, preview, grouped stem list, wrap, card, name, phone, and time.
+- [x] Accept changes the button to `Accepted` with a check.
+- [x] Decline returns stock and changes the button to `Declined`.
+- [x] Final cards cannot change again.
+- [x] The list polls for new requests.

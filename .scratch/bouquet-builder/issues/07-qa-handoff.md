@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Unit tests cover price, mode, limits, layout, and grouped stems.
-- [ ] The end-to-end test sends a request, accepts it, and checks stock.
-- [ ] A second test declines a request and checks stock return.
-- [ ] Mobile and desktop screenshots show no broken layout.
-- [ ] The README has local, Neon, and deployment steps.
+- [x] Unit tests cover price, mode, limits, layout, and grouped stems.
+- [x] The end-to-end test sends a request, accepts it, and checks stock.
+- [x] A second test declines a request and checks stock return.
+- [x] Mobile and desktop screenshots show no broken layout.
+- [x] The README has local, Neon, and deployment steps.

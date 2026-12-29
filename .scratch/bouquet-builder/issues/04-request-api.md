@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] `GET /api/shop` returns settings, active wraps, and active in-stock flowers.
-- [ ] `POST /api/requests` checks input, limits, prices, and stock.
-- [ ] Request creation reserves stock in one transaction.
-- [ ] The response contains the saved request.
-- [ ] Errors use plain customer-safe messages.
+- [x] `GET /api/shop` returns settings, active wraps, and active in-stock flowers.
+- [x] `POST /api/requests` checks input, limits, prices, and stock.
+- [x] Request creation reserves stock in one transaction.
+- [x] The response contains the saved request.
+- [x] Errors use plain customer-safe messages.
