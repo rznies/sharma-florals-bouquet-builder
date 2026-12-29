@@ -732,7 +732,7 @@ textarea.field {
 }
 
 .field-compact {
-  min-height: 2.7rem;
+  min-height: 2.75rem;
   border-radius: 0.85rem;
   padding: 0.52rem 0.75rem;
   font-size: 0.88rem;
@@ -934,7 +934,7 @@ select.field {
 
 .tab-button {
   display: inline-flex;
-  min-height: 2.6rem;
+  min-height: 2.75rem;
   align-items: center;
   gap: 0.45rem;
   border: 0;
@@ -989,33 +989,61 @@ select.field {
 .toggle {
   position: relative;
   display: inline-flex;
-  height: 1.7rem;
-  width: 3rem;
+  height: 2.75rem;
+  width: 3.4rem;
   flex: none;
   align-items: center;
+  justify-content: center;
   border: 0;
   border-radius: 999px;
+  background: transparent;
+  padding: 0;
+}
+
+.toggle::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 1.7rem;
+  width: 3rem;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
   background: rgba(107, 20, 49, 0.18);
-  padding: 0.18rem;
   transition: background 160ms ease;
 }
 
-.toggle[aria-checked="true"] {
+.toggle[aria-checked="true"]::before {
   background: var(--leaf);
 }
 
 .toggle-knob {
+  position: absolute;
+  left: 0.48rem;
+  top: 50%;
+  z-index: 1;
   display: block;
   height: 1.34rem;
   width: 1.34rem;
   border-radius: 999px;
   background: #fffdf8;
   box-shadow: 0 2px 6px rgba(44, 17, 20, 0.22);
+  transform: translateY(-50%);
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .toggle[aria-checked="true"] .toggle-knob {
-  transform: translateX(1.3rem);
+  transform: translate(1.3rem, -50%);
+}
+
+@media (max-width: 640px) {
+  .field,
+  .field-compact,
+  select.field,
+  textarea.field {
+    /* 16px stops iOS Safari from zooming the page on focus. */
+    font-size: 1rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { AssetImage, flowerFallback } from "@/components/AssetImage";
 import { FLOWER_ROLE_LABEL } from "@/lib/bouquet";
 import type { Flower, FlowerRole, ShopData, Wrap } from "@/lib/types";
 
 type Notify = (message: string) => void;
+type ReloadShop = () => Promise<ShopData | null>;
 
 const MAX_PHOTO_BYTES = 1_500_000;
 
@@ -32,6 +33,21 @@ function rupeesToPaise(value: string): number | null {
 
 function paiseToRupees(paise: number): string {
   return String(paise / 100);
+}
+
+function parseFlowerDraft(
+  name: string,
+  price: string,
+  stock: string,
+): { error: string } | { pricePaise: number; stockNumber: number } {
+  const pricePaise = rupeesToPaise(price);
+  const stockNumber = Number(stock);
+  if (name.trim().length < 2) return { error: "Add a flower name." };
+  if (pricePaise === null) return { error: "Add a valid price." };
+  if (!Number.isInteger(stockNumber) || stockNumber < 0) {
+    return { error: "Stock must be a whole number of 0 or more." };
+  }
+  return { pricePaise, stockNumber };
 }
 
 function PhotoButton({
@@ -79,7 +95,7 @@ function ShopForm({
   notify,
 }: {
   shop: ShopData;
-  reloadShop: () => Promise<void>;
+  reloadShop: ReloadShop;
   notify: Notify;
 }) {
   const [shopName, setShopName] = useState(shop.settings.shopName);
@@ -87,13 +103,6 @@ function ShopForm({
   const [minStems, setMinStems] = useState(String(shop.settings.minStems));
   const [maxStems, setMaxStems] = useState(String(shop.settings.maxStems));
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setShopName(shop.settings.shopName);
-    setFee(paiseToRupees(shop.settings.arrangingFeePaise));
-    setMinStems(String(shop.settings.minStems));
-    setMaxStems(String(shop.settings.maxStems));
-  }, [shop.settings]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -110,6 +119,10 @@ function ShopForm({
     }
     if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < 1) {
       notify("Use whole numbers of 1 or more for the stem limits.");
+      return;
+    }
+    if (max > 20) {
+      notify("A bouquet can have at most 20 stems.");
       return;
     }
     if (min > max) {
@@ -129,10 +142,19 @@ function ShopForm({
           maxStems: max,
         }),
       });
-      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        settings?: ShopData["settings"];
+      };
       if (!response.ok) {
         notify(data.error ?? "Could not save the shop settings.");
         return;
+      }
+      if (data.settings) {
+        setShopName(data.settings.shopName);
+        setFee(paiseToRupees(data.settings.arrangingFeePaise));
+        setMinStems(String(data.settings.minStems));
+        setMaxStems(String(data.settings.maxStems));
       }
       await reloadShop();
       notify("Shop settings saved.");
@@ -189,7 +211,7 @@ function ShopForm({
             type="number"
             inputMode="numeric"
             min="1"
-            max="50"
+            max="20"
             value={minStems}
             onChange={(event) => setMinStems(event.target.value)}
           />
@@ -204,7 +226,7 @@ function ShopForm({
             type="number"
             inputMode="numeric"
             min="1"
-            max="50"
+            max="20"
             value={maxStems}
             onChange={(event) => setMaxStems(event.target.value)}
           />
@@ -226,15 +248,11 @@ function WrapsForm({
   notify,
 }: {
   wraps: Wrap[];
-  reloadShop: () => Promise<void>;
+  reloadShop: ReloadShop;
   notify: Notify;
 }) {
   const [items, setItems] = useState<Wrap[]>(wraps);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setItems(wraps);
-  }, [wraps]);
 
   async function saveAll() {
     setSaving(true);
@@ -248,11 +266,13 @@ function WrapsForm({
         const data = (await response.json().catch(() => ({}))) as { error?: string };
         if (!response.ok) {
           notify(data.error ?? `Could not save ${wrap.name}.`);
-          await reloadShop();
+          const fresh = await reloadShop();
+          if (fresh) setItems(fresh.wraps);
           return;
         }
       }
-      await reloadShop();
+      const fresh = await reloadShop();
+      if (fresh) setItems(fresh.wraps);
       notify("Wraps saved.");
     } catch {
       notify("Could not save the wraps. Check your connection.");
@@ -339,7 +359,7 @@ function FlowerEditor({
   notify,
 }: {
   flower: Flower;
-  reloadShop: () => Promise<void>;
+  reloadShop: ReloadShop;
   notify: Notify;
 }) {
   const [name, setName] = useState(flower.name);
@@ -351,49 +371,45 @@ function FlowerEditor({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    setName(flower.name);
-    setPrice(paiseToRupees(flower.pricePaise));
-    setStock(String(flower.stock));
-    setRole(flower.role);
-    setActive(flower.active);
-    setImageUrl(flower.imageUrl);
-  }, [flower]);
-
   async function save() {
-    const pricePaise = rupeesToPaise(price);
-    const stockNumber = Number(stock);
-    if (name.trim().length < 2) {
-      notify("Add a flower name.");
-      return;
-    }
-    if (pricePaise === null) {
-      notify("Add a valid price.");
-      return;
-    }
-    if (!Number.isInteger(stockNumber) || stockNumber < 0) {
-      notify("Stock must be a whole number of 0 or more.");
+    const draft = parseFlowerDraft(name, price, stock);
+    if ("error" in draft) {
+      notify(draft.error);
       return;
     }
 
     setSaving(true);
     try {
+      const stockChanged = draft.stockNumber !== flower.stock;
       const response = await fetch(`/api/admin/flowers/${flower.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
-          pricePaise,
-          stock: stockNumber,
+          pricePaise: draft.pricePaise,
           role,
           active,
           imageUrl,
+          ...(stockChanged
+            ? { stock: draft.stockNumber, expectedStock: flower.stock }
+            : {}),
         }),
       });
-      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        flower?: Flower;
+      };
       if (!response.ok) {
         notify(data.error ?? "Could not save the flower.");
         return;
+      }
+      if (data.flower) {
+        setName(data.flower.name);
+        setPrice(paiseToRupees(data.flower.pricePaise));
+        setStock(String(data.flower.stock));
+        setRole(data.flower.role);
+        setActive(data.flower.active);
+        setImageUrl(data.flower.imageUrl);
       }
       await reloadShop();
       notify(`${name.trim()} saved.`);
@@ -546,7 +562,7 @@ function FlowerEditor({
   );
 }
 
-function NewFlowerForm({ reloadShop, notify }: { reloadShop: () => Promise<void>; notify: Notify }) {
+function NewFlowerForm({ reloadShop, notify }: { reloadShop: ReloadShop; notify: Notify }) {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("40");
   const [stock, setStock] = useState("12");
@@ -556,18 +572,9 @@ function NewFlowerForm({ reloadShop, notify }: { reloadShop: () => Promise<void>
 
   async function addFlower(event: FormEvent) {
     event.preventDefault();
-    const pricePaise = rupeesToPaise(price);
-    const stockNumber = Number(stock);
-    if (name.trim().length < 2) {
-      notify("Add a flower name.");
-      return;
-    }
-    if (pricePaise === null) {
-      notify("Add a valid price.");
-      return;
-    }
-    if (!Number.isInteger(stockNumber) || stockNumber < 0) {
-      notify("Stock must be a whole number of 0 or more.");
+    const draft = parseFlowerDraft(name, price, stock);
+    if ("error" in draft) {
+      notify(draft.error);
       return;
     }
     if (!imageUrl) {
@@ -582,8 +589,8 @@ function NewFlowerForm({ reloadShop, notify }: { reloadShop: () => Promise<void>
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
-          pricePaise,
-          stock: stockNumber,
+          pricePaise: draft.pricePaise,
+          stock: draft.stockNumber,
           role,
           active: true,
           imageUrl,
@@ -716,7 +723,7 @@ export function SettingsPanel({
   notify,
 }: {
   shop: ShopData;
-  reloadShop: () => Promise<void>;
+  reloadShop: ReloadShop;
   notify: Notify;
 }) {
   return (

@@ -70,7 +70,7 @@ A customer builds a bouquet from shop stock. The customer sees each stem and the
 ## Bouquet limits
 
 - The shop sets minimum and maximum stems.
-- Defaults: minimum 1, maximum 20.
+- Defaults: minimum 1, maximum 20. The MVP caps both at 20 so the bouquet stage stays readable.
 - The server enforces both limits.
 
 ## Pricing
@@ -90,6 +90,7 @@ A customer builds a bouquet from shop stock. The customer sees each stem and the
 - If the florist declines the request, stock goes back up.
 - A flower with zero stock disappears from the customer page at the next poll.
 - If stock drops below the customer cart quantity, the page lowers the cart quantity and shows a short notice.
+- When the florist changes stock in settings, the client sends the stock value it loaded and the new value. The server locks the flower row and applies the difference to the live stock. This keeps a reservation made after the settings page loaded.
 
 ## Florist page
 
@@ -110,7 +111,7 @@ A customer builds a bouquet from shop stock. The customer sees each stem and the
 - Minimum and maximum stems.
 - Flowers: name, price, stock, role, photo, active status. Add, edit, and delete.
 - Wraps: name and active status.
-- Custom flower photo upload accepts PNG or WebP, up to 4 MB.
+- Custom flower photo upload accepts PNG, WebP, or JPG, up to 1.5 MB. The MVP stores the photo as a data URL in the flower row. This avoids a file storage service.
 - Zero stock hides the flower from customers even when it is active.
 - The server checks all input.
 
@@ -144,10 +145,11 @@ A request stores a snapshot. Later changes to flower price, photo, or name do no
 
 ## Assets
 
-- Flower cutouts: `public/flowers/<slug>.png`.
-- Wrap layers: `public/wraps/<style>-front.png` and `<style>-back.png`.
-- Prompt file: `docs/ASSET-PROMPTS.md`.
+- Flower cutouts: `public/flowers/<slug>.webp`.
+- Wrap layers: `public/wraps/<style>-front.webp` and `<style>-back.webp`.
+- Prompt file: `docs/ASSET-PROMPTS.md`. It describes the original PNG output. The build script `scripts/process-assets.py` converts the source PNGs to small transparent WebP files.
 - If an image is missing, show a designed fallback. Do not show a broken image icon.
+- The customer page polls a small shop version hash every 5 seconds. It fetches the full shop payload only when the version changes. Hidden tabs do not poll.
 
 ## Acceptance
 
@@ -160,4 +162,4 @@ A request stores a snapshot. Later changes to flower price, photo, or name do no
 - A flower with zero stock disappears from the customer page after polling.
 - The florist can change fees, limits, flowers, stock, photos, and wraps.
 - The build passes type check, unit tests, and the end-to-end flow.
-- The README gives local setup steps and Neon setup steps.
+- The README gives local setup steps, Neon setup steps, and deployment notes.

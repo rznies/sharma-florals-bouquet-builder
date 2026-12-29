@@ -8,9 +8,12 @@ export function apiError(error: unknown) {
   }
 
   if (error instanceof ZodError) {
-    const first = error.issues[0];
+    const message = error.issues[0]?.message ?? "";
+    const isRawMessage = /^(Too big|Too small|Invalid input|Invalid option|Unrecognized key)/i.test(
+      message,
+    );
     return NextResponse.json(
-      { error: first?.message ?? "Please check the form and try again." },
+      { error: isRawMessage || !message ? "Please check the form and try again." : message },
       { status: 400 },
     );
   }

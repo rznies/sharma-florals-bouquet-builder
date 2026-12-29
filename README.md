@@ -10,7 +10,7 @@ Customers pick flowers from live shop stock, watch the bouquet grow in real time
 
 ## Status
 
-**MVP built and tested. Deployment is pending.**
+**MVP built, reviewed, and tested. Deployment is pending.**
 
 | Part | Status |
 |---|---|
@@ -20,7 +20,8 @@ Customers pick flowers from live shop stock, watch the bouquet grow in real time
 | Neon project, schema, and seed data | Done |
 | Customer bouquet builder | Done |
 | Florist requests and settings | Done |
-| Unit tests (13) and Playwright flows (3) | Passing |
+| Unit tests (16) and Playwright flows (5) | Passing |
+| Standards and spec review | Done |
 | Live deployment | Pending |
 
 ## What is in the MVP
@@ -59,27 +60,38 @@ The app uses no UI kit, no state library, no animation library, and no 3D engine
    npm install
    ```
 
-3. Copy the environment example and add your Neon connection string:
+3. Copy the environment example:
 
    ```bash
    cp .env.example .env.local
    ```
 
-   Set `DATABASE_URL` to the pooled Neon Postgres URL.
+4. Open `.env.local` and set `DATABASE_URL` from the Neon setup steps below.
 
-4. Create the tables and seed the demo shop:
+5. Create the tables and seed the demo shop:
 
    ```bash
    npm run db:setup
    ```
 
-5. Start the development server:
+6. Start the development server:
 
    ```bash
    npm run dev
    ```
 
-6. Open `http://localhost:3000` for the customer page and `http://localhost:3000/florist` for the florist page.
+7. Open `http://localhost:3000` for the customer page and `http://localhost:3000/florist` for the florist page.
+
+## Neon setup (free plan)
+
+1. Sign in at [console.neon.tech](https://console.neon.tech) and create a free project. Use a region close to the shop, such as Singapore (`aws-ap-southeast-1`).
+2. Open the project dashboard and select **Connect**.
+3. Copy the **pooled** connection string. It contains `-pooler` in the host name and looks like `postgresql://user:password@host-pooler.region.aws.neon.tech/neondb?sslmode=require`.
+4. Put that string in `.env.local` as `DATABASE_URL`.
+5. Run `npm run db:setup`. It creates four tables (`settings`, `flowers`, `wraps`, `requests`) and adds the demo shop data.
+6. Optional: run `npm run db:reset` to restore clean demo data.
+
+The app uses TLS certificate checks and never sends database credentials to the browser. Keep `.env.local` out of Git.
 
 To return the shop to clean demo data, run:
 
@@ -97,9 +109,10 @@ npm test
 npm run test:e2e
 ```
 
-- Unit tests cover formatting, price totals, preview modes, stem limits, stock clamping, grouped stem lists, and bouquet layout rules.
-- Playwright covers the full customer-to-florist flow, decline and stock return, and zero-stock hiding.
-- Playwright runs against the configured Neon database. Run `npm run db:reset` after an end-to-end run to restore demo data.
+- Unit tests cover formatting, price totals, preview modes, stem limits, stock clamping, grouped stem lists, bouquet layout rules, and admin input schemas.
+- Playwright covers the full customer-to-florist flow, decline and stock return, zero-stock hiding, live stock changes on an open customer page, and the last-stem confirmation case.
+- Playwright runs against the configured Neon database. It adds request rows during the run. Run `npm run db:reset` after an end-to-end run to restore clean demo data.
+- The build uses `npm audit --omit=dev` with 0 known vulnerabilities.
 
 ## Image assets
 

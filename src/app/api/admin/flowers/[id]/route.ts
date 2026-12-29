@@ -1,22 +1,10 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { query, withTransaction } from "@/lib/db";
 import { apiError } from "@/lib/http";
 import { flowerUpdateSchema } from "@/lib/schemas";
-import { mapFlower } from "@/lib/shop";
+import { mapFlower, type FlowerRow } from "@/lib/shop";
 
 export const dynamic = "force-dynamic";
-
-type FlowerRow = {
-  id: number;
-  name: string;
-  slug: string;
-  price_paise: number;
-  stock: number;
-  image_url: string;
-  role: "focal" | "filler" | "greenery";
-  active: boolean;
-  sort_order: number;
-};
 
 function parseId(raw: string): number | null {
   const id = Number(raw);
@@ -40,7 +28,6 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const map: Array<[keyof typeof input, string]> = [
       ["name", "name"],
       ["pricePaise", "price_paise"],
-      ["stock", "stock"],
       ["imageUrl", "image_url"],
       ["role", "role"],
       ["active", "active"],
@@ -54,19 +41,42 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       }
     }
 
-    values.push(id);
-    const rows = await query<FlowerRow>(
-      `UPDATE flowers SET ${fields.join(", ")}
-       WHERE id = $${values.length}
-       RETURNING id, name, slug, price_paise, stock, image_url, role, active, sort_order`,
-      values,
-    );
+    const stockChange =
+      input.stock !== undefined && input.expectedStock !== undefined
+        ? input.stock - input.expectedStock
+        : 0;
 
-    if (!rows[0]) {
+    const updated = await withTransaction(async (tx) => {
+      const current = await tx.query<FlowerRow>(
+        `SELECT id, name, slug, price_paise, stock, image_url, role, active, sort_order
+         FROM flowers WHERE id = $1 FOR UPDATE`,
+        [id],
+      );
+      const row = current.rows[0];
+      if (!row) return null;
+
+      const nextStock = Math.max(0, Math.min(9999, row.stock + stockChange));
+      if (stockChange !== 0) {
+        values.push(nextStock);
+        fields.push(`stock = $${values.length}`);
+      }
+      if (fields.length === 0) return row;
+
+      values.push(id);
+      const result = await tx.query<FlowerRow>(
+        `UPDATE flowers SET ${fields.join(", ")}
+         WHERE id = $${values.length}
+         RETURNING id, name, slug, price_paise, stock, image_url, role, active, sort_order`,
+        values,
+      );
+      return result.rows[0];
+    });
+
+    if (!updated) {
       return NextResponse.json({ error: "That flower does not exist." }, { status: 404 });
     }
 
-    return NextResponse.json({ flower: mapFlower(rows[0]) });
+    return NextResponse.json({ flower: mapFlower(updated) });
   } catch (error) {
     return apiError(error);
   }

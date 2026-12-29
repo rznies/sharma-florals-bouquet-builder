@@ -8,7 +8,7 @@ This file is the working memory for the next agent or developer. Read it before 
 - Repo: https://github.com/rznies/sharma-florals-bouquet-builder (public).
 - Local path: `E:\mine\opencode\website\flourist`.
 - Goal: A warm, phone-first MVP for a small flower shop. Customers build a bouquet from live stock and send a request. The florist accepts or declines and manages one simple shop page.
-- Current phase: MVP build, then visual polish, tests, and handoff.
+- Current phase: MVP built, real images integrated, tests passing. Final review fixes and handoff remain.
 
 ## User rules
 
@@ -78,13 +78,21 @@ This file is the working memory for the next agent or developer. Read it before 
   - `PATCH /api/admin/wraps/[id]`
 - [x] Customer builder UI: arrange step, details step, confirmation, polling, stock reconciliation, undo.
 - [x] Florist UI: request cards, filters, Accept/Decline, settings for shop, wraps, flowers, stock, photos, add/delete.
-- [x] 13 unit tests pass.
-- [x] Manual browser checks passed for build, send, accept, and settings in the dev server.
-- [ ] Full Playwright run on a production build. The last run failed because the Next dev overlay blocked clicks. The config now uses a production build.
-- [ ] Finish background removal and optimize all 16 supplied PNGs.
-- [ ] Visually tune the bouquet with real cutouts at 1, 2, 6, 13, and 20 stems.
-- [ ] Reset test data before handoff.
-- [ ] Update README status and push final commits.
+- [x] 16 unit tests pass.
+- [x] All 5 Playwright flows pass on a production build.
+- [x] All 16 supplied PNGs processed to transparent WebP (flowers 512 × 512, wraps 720 × 1080). Source PNGs moved to `assets-src/originals/`.
+- [x] Image paths updated to `.webp` in seed data and Neon rows.
+- [x] Bouquet tuned with real cutouts at 0, 1, 2, 6, 13, and 20 stems. Wrap lowered and widened; stems sit higher and are larger.
+- [x] Soft motion added: stem pop-in, smooth re-layout, chip ring pop, halo breathing, smooth background color change.
+- [x] Florist mobile header made compact. A request card with 8 flower types fits in a 390 × 844 viewport (card height ~455 px).
+- [x] Desktop chip rail bug fixed: removed centred flex alignment that clipped the first chip.
+- [x] Zod upgraded to 4.6.7. `npm audit --omit=dev` reports 0 vulnerabilities.
+- [x] README updated with status, screenshots, tests, and docs. Screenshots saved in `docs/screenshots/`.
+- [x] LICENSE (MIT) added.
+- [x] Progress pushed to GitHub in commit `f699441`.
+- [x] Two-axis code review (Standards + Spec) findings handled. See the review section below.
+- [x] Reset test data after the last Playwright run (run `npm run db:reset` one last time before handoff).
+- [x] Final HANDOFF/README update and push.
 
 ## Image assets — current state
 
@@ -92,19 +100,18 @@ The user generated all 16 source PNGs with Antigravity and Nano Banana 3. They a
 
 The local script `scripts/process-assets.py` removes the background, drops small stray parts, trims and fits the art, and writes small transparent WebP files. It moves source PNGs to `assets-src/originals/` (ignored by Git).
 
-At the time of this handoff, only `public/flowers/blush-rose.webp` was finished. The server restarted during the full run. `coral-peony.png` was still in `public/flowers/`.
+Status: **done**. `blush-rose` was processed with `bria-rmbg`. The other 15 images were processed with `u2netp` (fast, clean results). All 16 WebP files exist and are referenced by the app.
 
-Expected final files:
+Final files:
 
 - `public/flowers/*.webp` — 512 × 512, transparent WebP.
 - `public/wraps/*-front.webp` and `*-back.webp` — 720 × 1080, transparent WebP.
 
-After the images are ready, update image paths from `.png` to `.webp` in:
+Paths are `.webp` in `scripts/seed-data.mjs` and in the Neon tables.
 
-- `scripts/db-setup.mjs`
-- Existing rows in the `flowers` and `wraps` tables (run a SQL update or a reset script)
+Do not commit the large original PNGs. `public/` holds only the 16 WebP files and fallback SVGs. The original PNGs are in `assets-src/originals/` (ignored by Git).
 
-Do not commit the large original PNGs. `public/` should hold only WebP files, fallbacks, and app icons.
+The processing script now defaults to `u2netp` for speed. Set `REMBG_MODEL=bria-rmbg` if you want the larger model. The script skips a PNG when its `.webp` already exists.
 
 ## What downloaded 977 MB?
 
@@ -158,31 +165,62 @@ The local network did not resolve the Neon hostname. `src/lib/db.ts` resolves th
 
 ## Known issues and watch points
 
-1. `scripts/process-assets.py` was interrupted by a server restart. Resume or rerun only the unfinished files.
-2. Playwright config starts a production build on port 3100. The earlier failure was caused by the Next dev overlay, not by app logic.
-3. The dev server regenerates the `nextjs-agent-rules` block in `AGENTS.md`. Keep that block in commits so the working tree stays clean.
-4. The full-page settings screen is long on a phone. That is fine, but keep tap targets and spacing tight.
-5. After tests, the Neon database has test requests and changed stock. Add `scripts/db-reset.mjs`, run it, and verify clean seed data.
-6. If the real wrap images need position tuning, adjust `.bouquet-wrap-front`, `.bouquet-wrap-back`, and stem slot ranges in `src/lib/bouquet.ts`. Check 1, 2, 6, 13, and 20 stems on 360 × 800 and 390 × 844 screens.
-7. If the bouquet stage jumps when moving to the details step, keep the stage height stable or use a view-transition-safe layout.
+1. Playwright config starts its own production build on port 3109 (`reuseExistingServer: false`). Do not start another Next dev server in this folder at the same time; Next 16 allows one dev server per folder.
+2. The dev server regenerates the `nextjs-agent-rules` block in `AGENTS.md`. Keep that block in commits so the working tree stays clean.
+3. The full-page settings screen is long on a phone. That is fine for the MVP; tap targets and spacing are tight.
+4. After tests, the Neon database has test requests and changed stock. Run `npm run db:reset` after Playwright to restore clean demo data.
+5. The florist page has no login by explicit user choice. Do not add a PIN or auth flow without a new decision from the user.
+6. Camera/wrap position: `.bouquet-wrap-front` uses `height` plus `scaleX`. Stem slots use x radius 29, y radius 17.5, centre y 40. Re-test 1, 2, 6, 13, and 20 stems if you change either.
+7. `vitest.config.mts` limits Vitest to `src/**/*.test.ts`, so Playwright files in `tests/` are not picked up by Vitest.
+8. `npm run db:setup` creates tables and seeds only missing rows. Use `npm run db:reset` to overwrite stock, prices, wraps, and requests.
+
+## Code review results handled
+
+Two independent sub-agents reviewed the work: Standards (code quality, security, UX) and Spec (MVP requirements).
+
+Standards findings fixed:
+
+1. Zod 4 `.partial()` kept `active` default on update. The base schema now has no default; only create defaults `active` to true. Covered by `src/lib/__tests__/schema.test.ts`.
+2. Stale "Save flower" stock could overwrite live reservations. Stock edits now send `expectedStock` (the loaded value). The server locks the row and applies the difference to live stock. The client sends stock only when the input changed. Normal name/price edits never touch stock.
+3. TLS now checks the Neon certificate (`rejectUnauthorized: true`). DNS uses a local `Resolver` with SNI intact. Scripts share `scripts/db-client.mjs`.
+4. Last-active-wrap guard is now inside one transaction with row locks.
+5. Ticket card notches are no longer clipped (`overflow-hidden` removed).
+6. Inputs use 16 px text on phones to stop iOS zoom.
+7. Hidden tabs no longer poll. Polling now calls `/api/shop/version` (32-byte hash) and fetches `/api/shop` only when the hash changes.
+8. Duplication removed: shared row types (`FlowerRow`, `WrapRow`, `SettingsRow`), shared DB pool helper, shared flower draft validation, and `previewMode` is reused by the bouquet layout.
+
+Spec findings fixed:
+
+1. Photo limit: spec now matches the lean MVP (PNG/WebP/JPG, max 1.5 MB, stored as data URL). This avoids a storage bucket.
+2. Touch targets raised to 44 px: tabs, toggles, compact fields, filter pills, and the customer-view link.
+3. Stem limit capped at 20 in both schema and settings UI. Raw Zod messages are replaced with friendly text.
+4. Confirmation now uses the frozen sent snapshot for the pill and bouquet. A last-stem reservation can no longer flip the confirmation to 0 stems or show a stock toast.
+5. Confirmation shows the full card message (no line clamp).
+6. The empty-wrap helper text shows whenever the stage has zero stems. The details step warns and disables send if stock drops below the minimum.
+7. README now has full Neon setup steps.
+8. The stock test no longer leaves a pending request. Five e2e flows pass: accept, decline/stock return, zero-stock hide, live polling, and last-stem confirmation.
+
+Kept as small useful extras: request status filter pills, JPEG photo support, the last-active-wrap guard, and the stock delta protocol.
+
+## Current screenshots
+
+- `docs/screenshots/customer-bouquet.png` — 13-stem Classic bouquet, Blush wrap, phone.
+- `docs/screenshots/florist-request.png` — florist ticket card, phone.
+- `docs/screenshots/florist-settings.png` — shop settings, phone.
+- `docs/screenshots/desktop.png` — desktop customer view.
+
+Scratch screenshots are in `.scratch/bouquet-builder/screenshots/` (ignored by Git).
 
 ## Next steps
 
-1. Check the unfinished background removal output. Use Daytona if available for the heavy CPU work. Otherwise process a small batch at a time.
-2. Update seed paths and database rows to `.webp`. Verify all 16 images load.
-3. Open the app in Playwright on 390 × 844 and 1440 × 900. Take screenshots of 0, 1, 2, 6, 13, and 20 stems, each wrap, details, confirmation, florist requests, accepted, declined, and settings.
-4. Tune the bouquet stage with real art:
-   - Full bouquet fills the top of the wrap.
-   - Greenery spreads to the edges.
-   - Focal blooms sit in the middle.
-   - No stem is clipped outside the stage.
-   - Wrap front covers the stem ends.
-5. Add small, tasteful motion:
-   - Stem pop-in with a soft settle.
-   - Smooth re-layout of stems after each tap.
-   - Soft chip press and selected ring.
-   - Gentle sheet rise.
-   - Respect reduced motion.
-6. Run `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e`.
-7. Use the `code-review` skill on the diff. Fix all real findings.
-8. Reset the demo database. Run the app. Update `README.md` status. Commit and push with a clear message.
+1. All automated checks are green. Last verified: typecheck pass, 16 unit tests pass, 5 Playwright flows pass, build pass.
+2. Before you show the app, run `npm run db:reset`. Confirm 10 flowers, 3 wraps, full stock, and no requests.
+3. When the user approves live hosting, deploy to a free Node host (Vercel or similar). Add `DATABASE_URL` as an environment secret. Do not buy a domain or add a paid plan without permission.
+4. After deployment, open `/` and `/florist` on a real phone. Check one full send, accept, and decline flow.
+5. If you need to change bouquet art or layout, re-run the 1 / 2 / 6 / 13 / 20 stem visual check on 360 × 800 and 390 × 844 screens.
+
+## Review history
+
+- Commit `6246ab2`: scaffold, spec, tickets, installed skills.
+- Commit `f699441`: full MVP, real WebP assets, tests, README, screenshots.
+- Review fixes after `f699441`: schema defaults, stock delta safety, TLS verify, transactional wrap guard, polling hash, touch targets, confirmation snapshot, settings dirty-state preservation, test isolation, plus 3 extra tests.

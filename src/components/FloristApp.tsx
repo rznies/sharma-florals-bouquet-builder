@@ -78,7 +78,7 @@ function RequestCard({
 
   return (
     <article
-      className="ticket-card overflow-hidden"
+      className="ticket-card"
       data-testid={`request-card-${request.id}`}
       data-status={request.status}
     >
@@ -201,11 +201,12 @@ export function FloristApp() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
 
-  const loadShop = useCallback(async () => {
+  const loadShop = useCallback(async (): Promise<ShopData | null> => {
     const response = await fetch("/api/admin/shop", { cache: "no-store" });
     if (!response.ok) throw new Error("Shop request failed");
     const data = (await response.json()) as ShopData;
     setShop(data);
+    return data;
   }, []);
 
   const refreshRequests = useCallback(async () => {
@@ -295,7 +296,7 @@ export function FloristApp() {
               href="/"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-9 flex-none items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 text-[0.7rem] font-semibold text-[#fff5eb] backdrop-blur transition hover:bg-white/15 sm:min-h-10 sm:px-3.5 sm:text-xs"
+              className="inline-flex min-h-11 flex-none items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 text-[0.7rem] font-semibold text-[#fff5eb] backdrop-blur transition hover:bg-white/15 sm:px-3.5 sm:text-xs"
             >
               Customer view
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -381,7 +382,7 @@ export function FloristApp() {
                     key={value}
                     type="button"
                     onClick={() => setStatusFilter(value)}
-                    className={`min-h-9 rounded-full px-3.5 text-xs font-bold transition ${
+                    className={`min-h-11 rounded-full px-3.5 text-xs font-bold transition ${
                       statusFilter === value
                         ? "bg-maroon text-[#fffaf3] shadow-sm"
                         : "bg-white/60 text-maroon/70 hover:bg-white"

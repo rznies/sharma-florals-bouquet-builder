@@ -2,22 +2,10 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { apiError } from "@/lib/http";
 import { flowerCreateSchema } from "@/lib/schemas";
-import { mapFlower } from "@/lib/shop";
+import { mapFlower, type FlowerRow } from "@/lib/shop";
 import { slugify, uniqueSlug } from "@/lib/slug";
 
 export const dynamic = "force-dynamic";
-
-type FlowerRow = {
-  id: number;
-  name: string;
-  slug: string;
-  price_paise: number;
-  stock: number;
-  image_url: string;
-  role: "focal" | "filler" | "greenery";
-  active: boolean;
-  sort_order: number;
-};
 
 export async function POST(request: Request) {
   try {

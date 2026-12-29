@@ -1,27 +1,7 @@
-import dns from "node:dns/promises";
-import pg from "pg";
+import { createDbPool } from "./db-client.mjs";
 import { defaultSettings, flowers, wraps } from "./seed-data.mjs";
 
-const connectionString = process.env.DATABASE_URL;
-
-if (!connectionString) {
-  console.error("DATABASE_URL is missing. Add it to .env.local.");
-  process.exit(1);
-}
-
-dns.setServers(["8.8.8.8", "1.1.1.1"]);
-const url = new URL(connectionString);
-const host = url.hostname;
-const resolved = await dns.resolve4(host).catch(() => []);
-const pool = new pg.Pool({
-  host: resolved[0] ?? host,
-  port: Number(url.port || 5432),
-  user: decodeURIComponent(url.username),
-  password: decodeURIComponent(url.password),
-  database: url.pathname.replace(/^\//, "") || "neondb",
-  ssl: { servername: host, rejectUnauthorized: false },
-  max: 1,
-});
+const pool = await createDbPool(process.env.DATABASE_URL);
 
 async function reset() {
   const client = await pool.connect();

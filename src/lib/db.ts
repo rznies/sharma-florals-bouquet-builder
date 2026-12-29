@@ -1,10 +1,5 @@
-import dns from "node:dns/promises";
+import { Resolver } from "node:dns/promises";
 import { Pool, type QueryResultRow } from "pg";
-
-if (process.env.DATABASE_URL) {
-  // Some local networks do not resolve Neon hostnames. Public DNS is stable.
-  dns.setServers(["8.8.8.8", "1.1.1.1"]);
-}
 
 type DbGlobal = typeof globalThis & {
   __floristPool?: Promise<Pool>;
@@ -19,7 +14,9 @@ async function createPool(): Promise<Pool> {
 
   const url = new URL(connectionString);
   const host = url.hostname;
-  const resolved = await dns.resolve4(host).catch(() => []);
+  const resolver = new Resolver();
+  resolver.setServers(["8.8.8.8", "1.1.1.1"]);
+  const resolved = await resolver.resolve4(host).catch(() => []);
   const connectHost = resolved[0] ?? host;
 
   return new Pool({
@@ -28,7 +25,7 @@ async function createPool(): Promise<Pool> {
     user: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
     database: url.pathname.replace(/^\//, "") || "neondb",
-    ssl: { servername: host, rejectUnauthorized: false },
+    ssl: { servername: host, rejectUnauthorized: true },
     max: 3,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,

@@ -16,6 +16,8 @@ import type { BouquetRequest, Flower, PreviewStem, ShopData, Wrap } from "@/lib/
 
 type Step = "arrange" | "details" | "sent";
 
+type ShopResponse = ShopData & { version?: string };
+
 type FormErrors = {
   name?: string;
   phone?: string;
@@ -62,6 +64,12 @@ export function CustomerBuilder() {
   const [sentRequest, setSentRequest] = useState<BouquetRequest | null>(null);
   const hasLoadedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
+  const stepRef = useRef<Step>("arrange");
+  const shopVersionRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -73,8 +81,9 @@ export function CustomerBuilder() {
     try {
       const response = await fetch("/api/shop", { cache: "no-store" });
       if (!response.ok) throw new Error("Shop request failed");
-      const data = (await response.json()) as ShopData;
+      const data = (await response.json()) as ShopResponse;
       hasLoadedRef.current = true;
+      shopVersionRef.current = data.version ?? null;
       setFatal(null);
       setShop(data);
 
@@ -91,7 +100,9 @@ export function CustomerBuilder() {
         const oldIds = Object.keys(previous);
         if (oldIds.some((id) => !(Number(id) in next))) changed = true;
         if (changed) {
-          window.setTimeout(() => showToast("Stock changed. Your bouquet was updated."), 0);
+          if (stepRef.current !== "sent") {
+            window.setTimeout(() => showToast("Stock changed. Your bouquet was updated."), 0);
+          }
           return next;
         }
         return previous;
@@ -112,11 +123,30 @@ export function CustomerBuilder() {
     }
   }, [showToast]);
 
+  const refreshShopIfChanged = useCallback(async () => {
+    if (!shopVersionRef.current) {
+      await refreshShop();
+      return;
+    }
+    try {
+      const response = await fetch("/api/shop/version", { cache: "no-store" });
+      if (!response.ok) return;
+      const data = (await response.json()) as { version?: string };
+      if (data.version && data.version !== shopVersionRef.current) {
+        await refreshShop();
+      }
+    } catch {
+      // Keep the current shop data. The next poll will try again.
+    }
+  }, [refreshShop]);
+
   useEffect(() => {
     void refreshShop();
-    const timer = window.setInterval(() => void refreshShop(), 5000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshShopIfChanged();
+    }, 5000);
     const onVisible = () => {
-      if (document.visibilityState === "visible") void refreshShop();
+      if (document.visibilityState === "visible") void refreshShopIfChanged();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -124,7 +154,7 @@ export function CustomerBuilder() {
       document.removeEventListener("visibilitychange", onVisible);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
-  }, [refreshShop]);
+  }, [refreshShop, refreshShopIfChanged]);
 
   const flowers = shop?.flowers ?? [];
   const wraps = shop?.wraps ?? [];
@@ -309,14 +339,22 @@ export function CustomerBuilder() {
     );
   }
 
+  const showingSent = step === "sent" && sentRequest !== null;
   const sentStems = sentRequest ? expandRequestStems(sentRequest.stems) : [];
   const sentWrap = sentRequest
-    ? wraps.find((wrap) => wrap.id === sentRequest.wrapId) ?? null
-    : null;
+    ? wraps.find((wrap) => wrap.id === sentRequest.wrapId) ?? selectedWrap
+    : selectedWrap;
+  const sentStemCount = sentRequest
+    ? sentRequest.stems.reduce((sum, stem) => sum + stem.qty, 0)
+    : 0;
+  const displayStems = showingSent ? sentStems : previewStems;
+  const displayWrap = showingSent ? sentWrap : selectedWrap;
+  const displayStemCount = showingSent ? sentStemCount : totalStems;
+  const displayTotalPaise = showingSent ? sentRequest.totalPaise : summary.totalPaise;
 
   return (
-    <div className="customer-viewport" style={wrapStyle(selectedWrap)}>
-      <div className="customer-shell" style={wrapStyle(selectedWrap)}>
+    <div className="customer-viewport" style={wrapStyle(displayWrap)}>
+      <div className="customer-shell" style={wrapStyle(displayWrap)}>
         <header className="px-4 pb-1 pt-5 text-center sm:pt-7">
           <div className="brand-row">
             <FlowerMark className="brand-mark" />
@@ -324,17 +362,17 @@ export function CustomerBuilder() {
           </div>
           <div className="price-pill mt-3" data-testid="stem-pill" aria-live="polite">
             <span data-testid="pill-stems">
-              {totalStems} {totalStems === 1 ? "stem" : "stems"}
+              {displayStemCount} {displayStemCount === 1 ? "stem" : "stems"}
             </span>
             <span className="pill-sep" aria-hidden="true">
               ·
             </span>
-            <span data-testid="pill-mode">{previewLabel(totalStems)}</span>
+            <span data-testid="pill-mode">{previewLabel(displayStemCount)}</span>
             <span className="pill-sep" aria-hidden="true">
               ·
             </span>
             <span className="pill-price" data-testid="pill-price">
-              {formatPaise(summary.totalPaise)}
+              {formatPaise(displayTotalPaise)}
             </span>
           </div>
         </header>
@@ -342,9 +380,9 @@ export function CustomerBuilder() {
         <main className="flex min-h-0 flex-1 flex-col">
           <div className="relative min-h-[17.5rem] flex-1 px-1 pt-1 sm:px-4">
             <BouquetPreview
-              stems={previewStems}
-              wrap={selectedWrap}
-              emptyHint={step === "arrange"}
+              stems={displayStems}
+              wrap={displayWrap}
+              emptyHint={displayStems.length === 0}
               className="bouquet-stage--fill"
             />
           </div>
@@ -613,11 +651,22 @@ export function CustomerBuilder() {
                   </p>
                 ) : null}
 
+                {!canContinue ? (
+                  <p
+                    role="alert"
+                    className="mt-3 rounded-2xl border border-[#b23e4e]/20 bg-[#fbe8e8] px-4 py-3 text-sm font-medium text-[#8e2638]"
+                    data-testid="stock-warning"
+                  >
+                    Stock changed while you were choosing. Go back to flowers and check your
+                    bouquet before you send it.
+                  </p>
+                ) : null}
+
                 <button
                   type="button"
                   className="btn-primary mt-4 w-full"
                   onClick={() => void sendRequest()}
-                  disabled={sending}
+                  disabled={sending || !canContinue}
                   data-testid="send-request-button"
                 >
                   {sending ? "Sending..." : "Send request"}
@@ -675,7 +724,7 @@ export function CustomerBuilder() {
                       · Request #{sentRequest.id}
                     </p>
                     {sentRequest.cardMessage ? (
-                      <p className="mt-2 line-clamp-2 text-sm font-medium italic leading-snug text-maroon">
+                      <p className="mt-2 whitespace-pre-wrap break-words text-sm font-medium italic leading-snug text-maroon">
                         “{sentRequest.cardMessage}”
                       </p>
                     ) : null}

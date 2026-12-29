@@ -146,17 +146,6 @@ test("the florist can set stock to zero and the flower leaves the customer page"
 }) => {
   const shop = await getShop(page);
   const flower = findFlower(shop, "white-chrysanthemum");
-  const guestName = `E2E Stock ${Date.now()}`;
-
-  await page.request.post("/api/requests", {
-    data: {
-      customerName: guestName,
-      phone: "9876543210",
-      cardMessage: "",
-      wrapId: shop.wraps[0].id,
-      stems: [{ flowerId: flower.id, qty: 1 }],
-    },
-  });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/florist");
@@ -182,5 +171,64 @@ test("the florist can set stock to zero and the flower leaves the customer page"
   await expect(page.getByTestId("florist-toast")).toContainText("saved");
 
   const restoredShop = await getShop(page);
-  expect(findFlower(restoredShop, flower.slug).stock).toBeGreaterThan(0);
+  expect(findFlower(restoredShop, flower.slug).stock).toBe(flower.stock);
+});
+
+test("a stock change reaches an open customer page through polling", async ({ page }) => {
+  const shop = await getShop(page);
+  const flower = findFlower(shop, "sunflower");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const chip = page.getByTestId(`flower-chip-${flower.slug}`);
+  await expect(chip).toBeVisible();
+
+  const hide = await page.request.patch(`/api/admin/flowers/${flower.id}`, {
+    data: { stock: 0, expectedStock: flower.stock },
+  });
+  expect(hide.ok()).toBeTruthy();
+
+  await expect(chip).toHaveCount(0, { timeout: 12_000 });
+
+  const restore = await page.request.patch(`/api/admin/flowers/${flower.id}`, {
+    data: { stock: flower.stock, expectedStock: 0 },
+  });
+  expect(restore.ok()).toBeTruthy();
+
+  await expect(chip).toBeVisible({ timeout: 12_000 });
+  const finalShop = await getShop(page);
+  expect(findFlower(finalShop, flower.slug).stock).toBe(flower.stock);
+});
+
+test("confirmation keeps the sent bouquet when the request takes the last stem", async ({
+  page,
+}) => {
+  const shop = await getShop(page);
+  const flower = findFlower(shop, "orange-gerbera");
+  const guestName = `E2E Last ${Date.now()}`;
+  const expectedTotal = flower.pricePaise + shop.settings.arrangingFeePaise;
+
+  const limit = await page.request.patch(`/api/admin/flowers/${flower.id}`, {
+    data: { stock: 1, expectedStock: flower.stock },
+  });
+  expect(limit.ok()).toBeTruthy();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("flower-chip-orange-gerbera").click();
+  await expect(page.getByTestId("pill-stems")).toHaveText("1 stem");
+  await page.getByTestId("continue-button").click();
+  await page.getByTestId("customer-name").fill(guestName);
+  await page.getByTestId("customer-phone").fill("9876543210");
+  await page.getByTestId("send-request-button").click();
+  await expect(page.getByTestId("confirmation")).toContainText(
+    `Sent to ${shop.settings.shopName}. They will confirm soon.`,
+  );
+
+  // Let the post-send refresh and at least one poll finish. The sent snapshot must stay.
+  await page.waitForTimeout(6500);
+  await expect(page.getByTestId("pill-stems")).toHaveText("1 stem");
+  await expect(page.getByTestId("pill-price")).toHaveText(formatPaise(expectedTotal));
+  await expect(page.getByTestId("confirmation")).toBeVisible();
+  await expect(page.getByTestId("toast")).toHaveCount(0);
 });

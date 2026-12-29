@@ -1,6 +1,6 @@
 import { query, withTransaction } from "./db";
 import type { CreateRequestInput } from "./schemas";
-import { mapFlower, mapWrap } from "./shop";
+import { mapFlower, mapWrap, type FlowerRow, type WrapRow } from "./shop";
 import type { BouquetRequest, Flower, RequestStem, RequestStatus, Wrap } from "./types";
 
 type RequestRow = {
@@ -92,35 +92,13 @@ export async function createRequest(input: CreateRequestInput): Promise<BouquetR
     }
 
     const ids = wanted.map(([flowerId]) => flowerId);
-    const flowerResult = await tx.query<{
-      id: number;
-      name: string;
-      slug: string;
-      price_paise: number;
-      stock: number;
-      image_url: string;
-      role: "focal" | "filler" | "greenery";
-      active: boolean;
-      sort_order: number;
-    }>(
+    const flowerResult = await tx.query<FlowerRow>(
       `SELECT id, name, slug, price_paise, stock, image_url, role, active, sort_order
        FROM flowers WHERE id = ANY($1::int[]) FOR UPDATE`,
       [ids],
     );
 
-    const flowers = flowerResult.rows.map((row) =>
-      mapFlower({
-        id: row.id,
-        name: row.name,
-        slug: row.slug,
-        price_paise: row.price_paise,
-        stock: row.stock,
-        image_url: row.image_url,
-        role: row.role,
-        active: row.active,
-        sort_order: row.sort_order,
-      }),
-    );
+    const flowers = flowerResult.rows.map(mapFlower);
     const byId = new Map<number, Flower>(flowers.map((flower) => [flower.id, flower]));
 
     const snapshots: RequestStem[] = [];
@@ -153,18 +131,7 @@ export async function createRequest(input: CreateRequestInput): Promise<BouquetR
       return aOrder - bOrder || a.flowerId - b.flowerId;
     });
 
-    const wrapResult = await tx.query<{
-      id: number;
-      name: string;
-      slug: string;
-      front_image: string;
-      back_image: string;
-      bg_from: string;
-      bg_to: string;
-      accent: string;
-      active: boolean;
-      sort_order: number;
-    }>(
+    const wrapResult = await tx.query<WrapRow>(
       `SELECT id, name, slug, front_image, back_image, bg_from, bg_to, accent, active, sort_order
        FROM wraps WHERE id = $1 FOR SHARE`,
       [input.wrapId],

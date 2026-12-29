@@ -1,23 +1,14 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { withTransaction } from "@/lib/db";
 import { apiError } from "@/lib/http";
+import { RequestError } from "@/lib/requests";
 import { wrapUpdateSchema } from "@/lib/schemas";
-import { mapWrap } from "@/lib/shop";
+import { mapWrap, type WrapRow } from "@/lib/shop";
 
 export const dynamic = "force-dynamic";
 
-type WrapRow = {
-  id: number;
-  name: string;
-  slug: string;
-  front_image: string;
-  back_image: string;
-  bg_from: string;
-  bg_to: string;
-  accent: string;
-  active: boolean;
-  sort_order: number;
-};
+const WRAP_COLUMNS =
+  "id, name, slug, front_image, back_image, bg_from, bg_to, accent, active, sort_order";
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
@@ -30,32 +21,34 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const body = await request.json().catch(() => null);
     const input = wrapUpdateSchema.parse(body);
 
-    if (input.active === false) {
-      const activeCount = await query<{ count: number }>(
-        "SELECT COUNT(*)::int AS count FROM wraps WHERE active = TRUE AND id <> $1",
-        [id],
+    const updated = await withTransaction(async (tx) => {
+      const wraps = await tx.query<WrapRow>(
+        `SELECT ${WRAP_COLUMNS} FROM wraps ORDER BY sort_order, id FOR UPDATE`,
       );
-      if ((activeCount[0]?.count ?? 0) === 0) {
-        return NextResponse.json(
-          { error: "Keep at least one wrap active for customers." },
-          { status: 400 },
-        );
+      const current = wraps.rows.find((wrap) => wrap.id === id);
+      if (!current) return null;
+
+      if (
+        input.active === false &&
+        !wraps.rows.some((wrap) => wrap.id !== id && wrap.active)
+      ) {
+        throw new RequestError("Keep at least one wrap active for customers.");
       }
-    }
 
-    const rows = await query<WrapRow>(
-      `UPDATE wraps
-       SET name = COALESCE($1, name), active = COALESCE($2, active)
-       WHERE id = $3
-       RETURNING id, name, slug, front_image, back_image, bg_from, bg_to, accent, active, sort_order`,
-      [input.name ?? null, input.active ?? null, id],
-    );
+      const result = await tx.query<WrapRow>(
+        `UPDATE wraps SET name = $1, active = $2
+         WHERE id = $3
+         RETURNING ${WRAP_COLUMNS}`,
+        [input.name ?? current.name, input.active ?? current.active, id],
+      );
+      return result.rows[0];
+    });
 
-    if (!rows[0]) {
+    if (!updated) {
       return NextResponse.json({ error: "That wrap does not exist." }, { status: 404 });
     }
 
-    return NextResponse.json({ wrap: mapWrap(rows[0]) });
+    return NextResponse.json({ wrap: mapWrap(updated) });
   } catch (error) {
     return apiError(error);
   }

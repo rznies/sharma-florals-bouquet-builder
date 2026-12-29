@@ -1,3 +1,4 @@
+import { previewMode } from "./pricing";
 import type { FlowerRole, PreviewStem } from "./types";
 
 export type PlacedStem = PreviewStem & {
@@ -68,11 +69,12 @@ function baseWidth(role: FlowerRole, count: number): number {
 }
 
 export function buildBouquetLayout(stems: PreviewStem[]): BouquetLayout {
-  if (stems.length === 0) {
+  const mode = previewMode(stems.length);
+  if (mode === "empty") {
     return { mode: "empty", items: [] };
   }
 
-  if (stems.length <= 2) {
+  if (mode === "petite") {
     const fixed =
       stems.length === 1
         ? [{ x: 50, y: 40 }]
@@ -142,7 +144,7 @@ export function buildBouquetLayout(stems: PreviewStem[]): BouquetLayout {
       const slot = slots[assignments.get(stem.key) ?? 0];
       const seed = `${stem.flowerId}:${stem.key}`;
       const rotation = seeded(`rot:${seed}`, -17, 17);
-      const roleLift = stem.role === "focal" ? 60 : stem.role === "filler" ? 40 : 20;
+      const roleLift = stem.role === "focal" ? 18 : stem.role === "filler" ? 12 : 8;
 
       return {
         ...stem,
@@ -152,7 +154,7 @@ export function buildBouquetLayout(stems: PreviewStem[]): BouquetLayout {
         rotation,
         scale: 1 + seeded(`scale:${seed}`, -0.04, 0.04),
         flip: hashString(`flip:${seed}`) % 2 === 0,
-        z: 10 + Math.round(slot.y) + roleLift,
+        z: 10 + Math.round(slot.y * 2) + roleLift,
       };
     }),
   };

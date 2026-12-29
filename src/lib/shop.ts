@@ -1,14 +1,14 @@
 import { query } from "./db";
 import type { Flower, FlowerRole, Settings, ShopData, Wrap } from "./types";
 
-type SettingsRow = {
+export type SettingsRow = {
   shop_name: string;
   arranging_fee_paise: number;
   min_stems: number;
   max_stems: number;
 };
 
-type FlowerRow = {
+export type FlowerRow = {
   id: number;
   name: string;
   slug: string;
@@ -20,7 +20,7 @@ type FlowerRow = {
   sort_order: number;
 };
 
-type WrapRow = {
+export type WrapRow = {
   id: number;
   name: string;
   slug: string;
@@ -95,6 +95,23 @@ export async function getPublicShop(): Promise<ShopData> {
     flowers: flowerRows.map(mapFlower),
     wraps: wrapRows.map(mapWrap),
   };
+}
+
+export async function getPublicShopVersion(): Promise<string> {
+  const rows = await query<{ version: string }>(
+    `SELECT md5(
+       COALESCE((SELECT to_jsonb(s)::text FROM (
+         SELECT shop_name, arranging_fee_paise, min_stems, max_stems FROM settings WHERE id = 1
+       ) s), '') ||
+       COALESCE((SELECT string_agg(to_jsonb(f)::text, ',' ORDER BY id) FROM (
+         SELECT id, name, price_paise, stock, image_url, role, active, sort_order FROM flowers
+       ) f), '') ||
+       COALESCE((SELECT string_agg(to_jsonb(w)::text, ',' ORDER BY id) FROM (
+         SELECT id, name, slug, front_image, back_image, bg_from, bg_to, accent, active, sort_order FROM wraps
+       ) w), '')
+     ) AS version`,
+  );
+  return rows[0]?.version ?? "";
 }
 
 export async function getAdminShop(): Promise<ShopData> {

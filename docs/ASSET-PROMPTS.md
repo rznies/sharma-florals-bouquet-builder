@@ -23,6 +23,8 @@ Use this file with Antigravity and Nano Banana 3.
 - Flower cutouts: `public/flowers/`
 - Wrap layers: `public/wraps/`
 
+After generation, `scripts/process-assets.py` removes the studio background and converts these PNGs to small transparent WebP files. The app uses the WebP files. The original PNGs are kept outside Git in `assets-src/originals/`.
+
 ## Image style card
 
 Add this line to the end of every prompt:

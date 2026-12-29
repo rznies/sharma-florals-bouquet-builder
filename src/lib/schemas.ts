@@ -40,7 +40,7 @@ export const createRequestSchema = z.object({
       }),
     )
     .min(1, "Add at least one flower.")
-    .max(20),
+    .max(20, "This bouquet can have at most 20 stems."),
 });
 
 export const requestStatusSchema = z.object({
@@ -51,28 +51,41 @@ export const settingsUpdateSchema = z
   .object({
     shopName: z.string().trim().min(2, "Add a shop name.").max(60),
     arrangingFeePaise: z.number().int().min(0).max(1_000_000),
-    minStems: z.number().int().min(1).max(50),
-    maxStems: z.number().int().min(1).max(50),
+    minStems: z.number().int().min(1).max(20),
+    maxStems: z.number().int().min(1, "Use 1 or more stems.").max(20, "A bouquet can have at most 20 stems."),
   })
   .refine((value) => value.minStems <= value.maxStems, {
     message: "The minimum stems cannot be more than the maximum stems.",
     path: ["minStems"],
   });
 
-export const flowerCreateSchema = z.object({
+const flowerFieldsSchema = z.object({
   name: z.string().trim().min(2, "Add a flower name.").max(50),
   pricePaise: z.number().int().min(0).max(1_000_000),
   stock: z.number().int().min(0).max(9999),
   imageUrl: imageRef,
   role: z.enum(FLOWER_ROLES),
-  active: z.boolean().default(true),
+  active: z.boolean(),
   sortOrder: z.number().int().min(0).max(999).optional(),
 });
 
-export const flowerUpdateSchema = flowerCreateSchema.partial().refine(
-  (value) => Object.keys(value).length > 0,
-  "Nothing to update.",
-);
+export const flowerCreateSchema = flowerFieldsSchema.extend({
+  active: z.boolean().default(true),
+});
+
+export const flowerUpdateSchema = flowerFieldsSchema
+  .partial()
+  .extend({
+    // Stock edits are a delta from what the florist saw. This keeps live reservations safe.
+    expectedStock: z.number().int().min(0).max(9999).optional(),
+  })
+  .refine(
+    (value) =>
+      (value.stock === undefined && value.expectedStock === undefined) ||
+      (value.stock !== undefined && value.expectedStock !== undefined),
+    "Send the seen stock with a stock change.",
+  )
+  .refine((value) => Object.keys(value).length > 0, "Nothing to update.");
 
 export const wrapUpdateSchema = z
   .object({
